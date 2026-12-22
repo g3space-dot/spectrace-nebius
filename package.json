@@ -1,0 +1,26 @@
+{
+  "name": "spectrace",
+  "version": "1.0.0",
+  "description": "Multi-Model Adversarial Spec, Diagram & Compliance Auditor built directly on Nebius Token Factory (NVIDIA Nemotron 3.5 Super VL + Open-Weight Cross-Verifier + Tavily Regulatory Grounding).",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "cli": "node src/cli.mjs",
+    "audit:sample": "node src/cli.mjs --preset healthcare-baa --format md"
+  },
+  "keywords": [
+    "nebius",
+    "nebius-token-factory",
+    "nvidia-nemotron",
+    "nemotron-3.5-super-vl",
+    "tavily",
+    "compliance-auditor",
+    "spec-verification",
+    "multimodal-ai"
+  ]
+}

@@ -1,0 +1,1197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpecTrace — Multi-Model Adversarial Spec & Compliance Auditor on Nebius Token Factory</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #ffffff;
+      --bg-surface: #f8f9fc;
+      --bg-surface-2: #eff2f7;
+      --bg-paper: #f5f2eb;
+      --ink-primary: #121317;
+      --ink-secondary: #45474d;
+      --ink-muted: #6b7280;
+      --border-hairline: rgba(18, 19, 23, 0.09);
+      --border-strong: rgba(18, 19, 23, 0.18);
+      --obsidian: #121317;
+      --obsidian-ink: #ffffff;
+      --crimson: #9e2a2b;
+      --crimson-strong: #b91c1c;
+      --crimson-tint: #fdf5f5;
+      --crimson-border: rgba(185, 28, 28, 0.24);
+      --shadow-card: 0 1px 2px rgba(18, 19, 23, 0.04), 0 10px 26px -10px rgba(18, 19, 23, 0.08);
+      --radius-lg: 28px;
+      --radius-md: 20px;
+      --radius-sm: 12px;
+      --radius-pill: 9999px;
+    }
+
+    body[data-theme="dark"] {
+      --bg-canvas: #111317;
+      --bg-surface: #181b21;
+      --bg-surface-2: #22262f;
+      --bg-paper: #1d2026;
+      --ink-primary: #f5f6f8;
+      --ink-secondary: #c5cad4;
+      --ink-muted: #8f96a3;
+      --border-hairline: rgba(255, 255, 255, 0.10);
+      --border-strong: rgba(255, 255, 255, 0.20);
+      --obsidian: #f5f6f8;
+      --obsidian-ink: #111317;
+      --crimson: #e06c6c;
+      --crimson-strong: #b91c1c;
+      --crimson-tint: rgba(185, 28, 28, 0.16);
+      --crimson-border: rgba(224, 108, 108, 0.34);
+      --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.32), 0 16px 32px -12px rgba(0, 0, 0, 0.45);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-canvas);
+      color: var(--ink-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    code, pre, .mono {
+      font-family: 'JetBrains Mono', Consolas, monospace;
+      font-size: 12.5px;
+    }
+
+    /* Sticky Frosted Top Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      background: color-mix(in srgb, var(--bg-canvas) 86%, transparent);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .topbar-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--obsidian);
+      color: var(--obsidian-ink);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.04em;
+    }
+
+    .brand-title {
+      font-weight: 600;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--ink-muted);
+      display: block;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      color: var(--ink-secondary);
+      white-space: nowrap;
+    }
+
+    .pill-obsidian {
+      background: var(--obsidian);
+      color: var(--obsidian-ink);
+      border-color: var(--obsidian);
+    }
+
+    .pill-crimson {
+      background: var(--crimson-tint);
+      color: var(--crimson);
+      border-color: var(--crimson-border);
+      font-weight: 600;
+    }
+
+    .pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: currentColor;
+      display: inline-block;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-canvas);
+      color: var(--ink-primary);
+      padding: 8px 15px;
+      border-radius: var(--radius-pill);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: background 140ms ease, transform 120ms ease, border-color 140ms ease;
+    }
+
+    .btn:hover { background: var(--bg-surface-2); }
+    .btn:active { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--obsidian);
+      color: var(--obsidian-ink);
+      border-color: var(--obsidian);
+      font-weight: 600;
+      padding: 10px 20px;
+      font-size: 13px;
+    }
+
+    .btn-primary:hover { opacity: 0.9; background: var(--obsidian); }
+
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 28px 24px 72px;
+    }
+
+    /* Editorial Hero */
+    .hero {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
+      padding: 28px 32px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .hero h1 {
+      margin: 10px 0 8px;
+      font-size: 30px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.18;
+    }
+
+    .hero p {
+      margin: 0;
+      max-width: 780px;
+      color: var(--ink-secondary);
+      font-size: 14.5px;
+    }
+
+    .pipeline-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 22px;
+    }
+
+    .stage-chip {
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+    }
+
+    .stage-label {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .stage-model {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+
+    .stage-desc {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      margin-top: 3px;
+    }
+
+    .honesty-bar {
+      margin-top: 16px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-paper);
+      border: 1px solid var(--border-hairline);
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* Main Workspace Grid */
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: 1.2fr 0.95fr;
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      padding: 22px 24px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .card-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      margin: 0;
+    }
+
+    .preset-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .preset-tab {
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-canvas);
+      color: var(--ink-secondary);
+      border-radius: var(--radius-pill);
+      padding: 6px 13px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .preset-tab.active {
+      background: var(--obsidian);
+      color: var(--obsidian-ink);
+      border-color: var(--obsidian);
+    }
+
+    textarea.spec-input {
+      width: 100%;
+      min-height: 250px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-canvas);
+      color: var(--ink-primary);
+      padding: 14px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12.5px;
+      line-height: 1.55;
+      resize: vertical;
+    }
+
+    .controls-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-bottom: 4px;
+      font-weight: 500;
+    }
+
+    .field select, .field input[type="text"] {
+      width: 100%;
+      padding: 8px 11px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-canvas);
+      color: var(--ink-primary);
+      font-size: 12.5px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .run-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      cursor: pointer;
+    }
+
+    /* Visual Exhibit Box */
+    .exhibit-frame {
+      background: #ffffff;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-sm);
+      padding: 10px;
+      min-height: 220px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .exhibit-frame img {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 8px;
+    }
+
+    .exhibit-meta {
+      margin-top: 12px;
+      font-size: 12px;
+      color: var(--ink-secondary);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .exhibit-notes {
+      margin: 8px 0 0;
+      padding-left: 18px;
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+
+    .exhibit-notes li { margin-bottom: 3px; }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      color: var(--ink-muted);
+      font-weight: 500;
+    }
+
+    .kpi-value {
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      margin: 4px 0;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .kpi-value.danger { color: var(--crimson); }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--ink-secondary);
+    }
+
+    /* Findings Diff Explorer */
+    .filter-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .findings-list {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .finding-card {
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-hairline);
+      border-left: 4px solid var(--obsidian);
+      border-radius: 16px;
+      padding: 18px 20px;
+    }
+
+    .finding-card.severity-CRITICAL {
+      border-left-color: var(--crimson-strong);
+    }
+
+    .finding-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .finding-title {
+      font-size: 15px;
+      font-weight: 600;
+      margin: 6px 0 0;
+      letter-spacing: -0.015em;
+    }
+
+    .badge-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .diff-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin: 12px 0;
+    }
+
+    .diff-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .diff-box.conflict {
+      background: var(--crimson-tint);
+      border-color: var(--crimson-border);
+    }
+
+    .diff-box-head {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin-bottom: 5px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .diff-box.conflict .diff-box-head { color: var(--crimson); }
+
+    .diff-excerpt {
+      font-size: 13px;
+      color: var(--ink-primary);
+      margin: 0;
+    }
+
+    .finding-notes {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-hairline);
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+
+    .note-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted);
+      margin-bottom: 3px;
+    }
+
+    .remediation-bar {
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: var(--bg-paper);
+      font-size: 12.5px;
+      color: var(--ink-primary);
+    }
+
+    /* Telemetry & Citations Grid */
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 20px;
+      margin-top: 24px;
+    }
+
+    table.telemetry-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    table.telemetry-table th,
+    table.telemetry-table td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    table.telemetry-table th {
+      color: var(--ink-muted);
+      font-weight: 600;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .citation-item {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-hairline);
+      margin-bottom: 10px;
+    }
+
+    .citation-item a {
+      color: var(--ink-primary);
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .digest-box {
+      margin-top: 20px;
+      background: var(--obsidian);
+      color: var(--obsidian-ink);
+      border-radius: var(--radius-md);
+      padding: 18px 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .digest-hash {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      opacity: 0.88;
+      word-break: break-all;
+    }
+
+    @media (max-width: 980px) {
+      .workspace-grid, .bottom-grid, .diff-grid, .finding-notes { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .pipeline-strip { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 580px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+      .controls-row { grid-template-columns: 1fr; }
+      .hero h1 { font-size: 24px; }
+    }
+  </style>
+</head>
+<body data-theme="light">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">ST</div>
+        <div>
+          <span class="brand-title">SpecTrace</span>
+          <span class="brand-sub">Adversarial Spec, Diagram &amp; Compliance Auditor</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="modeBadge" class="pill pill-obsidian"><span class="pill-dot"></span> LOCAL REPLAY MODE</span>
+        <span id="hostBadge" class="pill mono">api.tokenfactory.nebius.com · Direct</span>
+        <button id="btnTheme" class="btn" type="button">Obsidian Dark</button>
+        <button id="btnExportMd" class="btn" type="button">Export .MD</button>
+        <button id="btnExportJson" class="btn" type="button">Export .JSON</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="hero-top">
+        <div>
+          <span class="pill">Nebius AI Builder Hackathon · Direct Token Factory + NVIDIA Nemotron 3.5 Super VL</span>
+          <h1>Catch clause contradictions and diagram-vs-text compliance drift before sign-off.</h1>
+          <p>
+            SpecTrace runs a 3-stage verification pipeline directly on <strong>Nebius Token Factory</strong> (zero third-party routers):
+            <strong>NVIDIA Nemotron 3.5 Super VL</strong> audits text obligations alongside attached architecture diagrams, an independent
+            open-weight model cross-verifies every finding to expose hallucinations, and <strong>Tavily</strong> grounds citations against live regulations.
+          </p>
+        </div>
+      </div>
+
+      <div class="pipeline-strip">
+        <div class="stage-chip">
+          <div class="stage-label">Stage 1 · Multimodal Reasoner</div>
+          <div class="stage-model" id="heroPrimaryModel">nvidia/Nemotron-3.5-Super-VL</div>
+          <div class="stage-desc">1M context + Vision-Language audit of spec text &amp; architecture exhibits</div>
+        </div>
+        <div class="stage-chip">
+          <div class="stage-label">Stage 2 · Adversarial Verifier</div>
+          <div class="stage-model" id="heroVerifierModel">Qwen/Qwen3-32B</div>
+          <div class="stage-desc">Independent cross-model verification &amp; agreement scoring on Nebius</div>
+        </div>
+        <div class="stage-chip">
+          <div class="stage-label">Stage 3 · Regulatory Grounding</div>
+          <div class="stage-model">Tavily Search + SHA-256 Digest</div>
+          <div class="stage-desc">Authoritative HIPAA / PCI-DSS / GDPR citations + signed audit diff</div>
+        </div>
+      </div>
+
+      <div class="honesty-bar" id="honestyBar">
+        <span>
+          <strong>Honest Mode Indicator:</strong> Running in deterministic <code>LOCAL REPLAY MODE</code> ($0.00 spend).
+          Set <code>NEBIUS_API_KEY</code> and <code>NEBIUS_MODE=live</code> to run live inference on <code>https://api.tokenfactory.nebius.com/v1</code>.
+        </span>
+        <span class="mono" id="statusPill">Ready</span>
+      </div>
+    </section>
+
+    <section class="workspace-grid">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">1. Specification Input &amp; Nebius Pipeline Config</h2>
+          <span class="pill mono" id="clauseCounter">0 clauses parsed</span>
+        </div>
+
+        <div class="preset-tabs" id="presetTabs"></div>
+
+        <textarea id="specTextarea" class="spec-input" spellcheck="false" placeholder="Paste any technical specification, API SLA, DPA, or procurement RFP here..."></textarea>
+
+        <div class="controls-row">
+          <div class="field">
+            <label for="primaryModelSelect">Stage 1 Primary Model (Direct Nebius)</label>
+            <select id="primaryModelSelect"></select>
+          </div>
+          <div class="field">
+            <label for="verifierModelSelect">Stage 2 Cross-Verifier (Direct Nebius)</label>
+            <select id="verifierModelSelect"></select>
+          </div>
+        </div>
+
+        <div class="run-bar">
+          <label class="checkbox-label">
+            <input type="checkbox" id="tavilyToggle" checked />
+            Enable Stage 3 Tavily Regulatory Grounding
+          </label>
+          <button id="btnRunAudit" class="btn btn-primary" type="button">Run Adversarial Audit</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">2. Visual Exhibit for Nemotron 3.5 Super VL</h2>
+          <label class="btn" style="cursor:pointer;">
+            Upload Diagram (PNG/JPG)
+            <input id="exhibitUpload" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+          </label>
+        </div>
+
+        <div class="exhibit-frame" id="exhibitFrame">
+          <span style="color:var(--ink-muted); font-size:12.5px;">Loading exhibit...</span>
+        </div>
+
+        <div class="exhibit-meta">
+          <div><strong id="exhibitTitleLabel">No visual exhibit attached</strong></div>
+          <ul class="exhibit-notes" id="exhibitNotesList"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Compliance Risk Score</div>
+        <div class="kpi-value danger" id="kpiRisk">--</div>
+        <div class="kpi-sub" id="kpiRiskSub">Waiting for audit</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Cross-Model Agreement</div>
+        <div class="kpi-value" id="kpiAgreement">--</div>
+        <div class="kpi-sub" id="kpiAgreementSub">Nemotron VL vs Verifier</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Diagram-vs-Text Drifts</div>
+        <div class="kpi-value" id="kpiDrifts">--</div>
+        <div class="kpi-sub" id="kpiDriftsSub">Multimodal exhibit checks</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Nebius Call Telemetry</div>
+        <div class="kpi-value" id="kpiCost">--</div>
+        <div class="kpi-sub" id="kpiCostSub">Latency &amp; token budget</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">3. Side-by-Side Contradiction Diff &amp; Verifier Audit Trail</h2>
+        <div class="filter-row" id="filterRow">
+          <button class="preset-tab active" data-filter="all" type="button">All Findings</button>
+          <button class="preset-tab" data-filter="CRITICAL" type="button">Critical Only</button>
+          <button class="preset-tab" data-filter="diagram_vs_text" type="button">Diagram vs Text</button>
+          <button class="preset-tab" data-filter="clause_vs_clause" type="button">Clause vs Clause</button>
+        </div>
+      </div>
+      <div class="findings-list" id="findingsList"></div>
+    </section>
+
+    <section class="bottom-grid">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">4. Direct Nebius Token Factory Telemetry</h2>
+          <span class="pill mono">Third-Party Router: FALSE</span>
+        </div>
+        <table class="telemetry-table">
+          <thead>
+            <tr>
+              <th>Stage</th>
+              <th>Model</th>
+              <th>Latency</th>
+              <th>Tokens (In/Out)</th>
+              <th>Est. USD</th>
+            </tr>
+          </thead>
+          <tbody id="telemetryBody"></tbody>
+        </table>
+        <div class="remediation-bar" style="margin-top:16px;">
+          <div><strong>Direct Endpoint Verification</strong></div>
+          <div class="mono" style="margin-top:4px; font-size:12px;">
+            POST https://api.tokenfactory.nebius.com/v1/chat/completions
+          </div>
+          <div style="margin-top:6px; font-size:12px; color:var(--ink-secondary);">
+            <code>validateDirectNebiusEndpoint()</code> allows only official Nebius hosts and rejects third-party routers at runtime.
+            Published Token Factory rates: <code>nvidia/Nemotron-3.5-Super-VL</code> ($0.30/1M in, $0.90/1M out, 1M context) &middot;
+            <code>Qwen/Qwen3-32B</code> ($0.10/1M in, $0.30/1M out).
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">5. Tavily Regulatory Grounding</h2>
+          <span class="pill mono" id="tavilyModePill">replay</span>
+        </div>
+        <div id="groundingList"></div>
+      </div>
+    </section>
+
+    <section class="digest-box">
+      <div>
+        <div style="font-size:11.5px; text-transform:uppercase; letter-spacing:0.06em; opacity:0.75; font-weight:600;">
+          Signed Audit Artifact Digest (SHA-256)
+        </div>
+        <div class="digest-hash" id="digestHash">Run an audit to generate a cryptographic SHA-256 report digest.</div>
+      </div>
+      <button id="btnCopyDigest" class="btn" style="background:var(--bg-canvas); color:var(--ink-primary);" type="button">Copy Digest</button>
+    </section>
+  </main>
+
+  <script>
+    const state = {
+      health: null,
+      presets: [],
+      activePresetId: null,
+      exhibitTitle: '',
+      exhibitDataUrl: null,
+      exhibitAnnotations: [],
+      report: null,
+      activeFilter: 'all',
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    async function init() {
+      const [healthRes, modelsRes, presetsRes] = await Promise.all([
+        fetch('/api/health').then((r) => r.json()),
+        fetch('/api/models').then((r) => r.json()),
+        fetch('/api/presets').then((r) => r.json()),
+      ]);
+
+      state.health = healthRes;
+      state.presets = presetsRes.presets || [];
+
+      const isLive = healthRes.mode === 'live' && healthRes.liveKeyConfigured;
+      $('modeBadge').innerHTML = `<span class="pill-dot"></span> ${isLive ? 'LIVE NEBIUS TOKEN FACTORY' : 'LOCAL REPLAY MODE'}`;
+      $('hostBadge').textContent = `${healthRes.nebiusHost} · Direct`;
+      $('honestyBar').firstElementChild.innerHTML = isLive
+        ? `<strong>Live Nebius Execution Active:</strong> Calling <code>${escapeHtml(healthRes.nebiusBaseUrl)}/chat/completions</code> directly with zero third-party router.`
+        : `<strong>Honest Mode Indicator:</strong> Running deterministic <code>LOCAL REPLAY MODE</code> ($0.00 spend). Set <code>NEBIUS_API_KEY</code> and <code>NEBIUS_MODE=live</code> to switch to live calls on <code>${escapeHtml(healthRes.nebiusBaseUrl)}</code>.`;
+
+      const primarySelect = $('primaryModelSelect');
+      const verifierSelect = $('verifierModelSelect');
+      for (const m of modelsRes.catalog || []) {
+        const opt1 = document.createElement('option');
+        opt1.value = m.id;
+        opt1.textContent = `${m.id} (${m.multimodal ? 'VL' : 'Text'})`;
+        if (m.id === modelsRes.primaryDefault) opt1.selected = true;
+        primarySelect.appendChild(opt1);
+
+        const opt2 = document.createElement('option');
+        opt2.value = m.id;
+        opt2.textContent = `${m.id}`;
+        if (m.id === modelsRes.verifierDefault) opt2.selected = true;
+        verifierSelect.appendChild(opt2);
+      }
+
+      renderPresetTabs();
+      if (state.presets.length) {
+        selectPreset(state.presets[0].id);
+        await runAudit();
+      }
+    }
+
+    function renderPresetTabs() {
+      const wrap = $('presetTabs');
+      wrap.innerHTML = '';
+      for (const preset of state.presets) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `preset-tab ${preset.id === state.activePresetId ? 'active' : ''}`;
+        btn.textContent = preset.domain;
+        btn.onclick = async () => {
+          selectPreset(preset.id);
+          await runAudit();
+        };
+        wrap.appendChild(btn);
+      }
+    }
+
+    function selectPreset(presetId) {
+      const preset = state.presets.find((p) => p.id === presetId);
+      if (!preset) return;
+      state.activePresetId = preset.id;
+      $('specTextarea').value = preset.specText;
+      state.exhibitTitle = preset.exhibitTitle;
+      state.exhibitDataUrl = preset.exhibitDataUrl;
+      state.exhibitAnnotations = preset.exhibitAnnotations || [];
+      renderPresetTabs();
+      renderExhibit();
+    }
+
+    function renderExhibit() {
+      const frame = $('exhibitFrame');
+      $('exhibitTitleLabel').textContent = state.exhibitTitle || 'Custom Uploaded Visual Exhibit';
+      if (state.exhibitDataUrl) {
+        frame.innerHTML = `<img src="${state.exhibitDataUrl}" alt="${escapeHtml(state.exhibitTitle || 'Architecture Exhibit')}" />`;
+      } else {
+        frame.innerHTML = `<span style="color:var(--ink-muted); font-size:12.5px;">No diagram attached (text-only mode)</span>`;
+      }
+      const list = $('exhibitNotesList');
+      list.innerHTML = (state.exhibitAnnotations || [])
+        .map((note) => `<li>${escapeHtml(note)}</li>`)
+        .join('');
+    }
+
+    async function runAudit() {
+      const btn = $('btnRunAudit');
+      btn.disabled = true;
+      btn.textContent = 'Auditing...';
+      $('statusPill').textContent = 'Running 3-stage pipeline...';
+
+      try {
+        const activePreset = state.presets.find((p) => p.id === state.activePresetId);
+        const isEdited = activePreset && $('specTextarea').value.trim() !== activePreset.specText.trim();
+        const primaryModel = $('primaryModelSelect').value;
+        const verifierModel = $('verifierModelSelect').value;
+
+        $('heroPrimaryModel').textContent = primaryModel;
+        $('heroVerifierModel').textContent = verifierModel;
+
+        const resp = await fetch('/api/audit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: isEdited ? 'Custom Edited Technical Specification' : (activePreset?.title || 'Custom Specification'),
+            specText: $('specTextarea').value,
+            exhibitTitle: state.exhibitTitle,
+            exhibitDataUrl: state.exhibitDataUrl,
+            exhibitAnnotations: state.exhibitAnnotations,
+            primaryModel,
+            verifierModel,
+            enableTavily: $('tavilyToggle').checked,
+          }),
+        });
+
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || 'Audit failed');
+        state.report = data;
+        renderReport(data);
+        $('statusPill').textContent = `Audited in ${data.telemetry.totalLatencyMs} ms`;
+      } catch (err) {
+        $('statusPill').textContent = `Error: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Run Adversarial Audit';
+      }
+    }
+
+    function renderReport(report) {
+      $('clauseCounter').textContent = `${report.clauses.length} clauses parsed`;
+
+      $('kpiRisk').textContent = `${report.summary.riskScore}/100`;
+      $('kpiRiskSub').textContent = `${report.summary.criticalCount} Critical · ${report.summary.highCount} High · ${report.summary.mediumCount} Medium`;
+
+      $('kpiAgreement').textContent = `${report.summary.agreementRatePct}%`;
+      $('kpiAgreementSub').textContent = `${report.summary.agreedCount} Agree · ${report.summary.partialReviewCount} Partial · ${report.summary.disagreedCount} Split`;
+
+      $('kpiDrifts').textContent = `${report.summary.diagramDriftCount}`;
+      $('kpiDriftsSub').textContent = `Out of ${report.summary.totalFindings} total contradictions`;
+
+      $('kpiCost').textContent = `$${report.telemetry.totalEstimatedCostUsd.toFixed(5)}`;
+      $('kpiCostSub').textContent = `${report.telemetry.totalLatencyMs} ms · ${report.telemetry.totalTokens.toLocaleString()} tok (${report.meta.mode === 'live' ? 'live billed' : '$0 replay'})`;
+
+      renderFindings();
+
+      $('telemetryBody').innerHTML = (report.telemetry.calls || [])
+        .map((c) => `
+          <tr>
+            <td class="mono">${escapeHtml(c.stage.replace(/^stage(\d+)_/, 'S$1 · '))}</td>
+            <td class="mono">${escapeHtml(c.model)}${c.multimodalInputUsed ? ' <span class="pill" style="padding:1px 6px;font-size:10.5px;">VL</span>' : ''}</td>
+            <td class="mono">${c.latencyMs} ms</td>
+            <td class="mono">${c.promptTokens} / ${c.completionTokens}</td>
+            <td class="mono">$${c.estimatedCostUsd.toFixed(5)}</td>
+          </tr>
+        `)
+        .join('');
+
+      $('tavilyModePill').textContent = report.grounding?.mode || 'disabled';
+      const gList = $('groundingList');
+      const gResults = report.grounding?.results || [];
+      if (!gResults.length) {
+        gList.innerHTML = `<div style="color:var(--ink-muted); font-size:12.5px;">No regulatory citations requested.</div>`;
+      } else {
+        gList.innerHTML = gResults
+          .map((g) => `
+            <div class="citation-item">
+              <div class="mono" style="font-size:11px; color:var(--ink-muted); margin-bottom:4px;">Query: ${escapeHtml(g.query)}</div>
+              ${(g.citations || []).map((c) => `
+                <div><a href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.title)}</a></div>
+                <div style="font-size:12px; color:var(--ink-secondary); margin-top:3px;">${escapeHtml(c.snippet)}</div>
+              `).join('')}
+            </div>
+          `)
+          .join('');
+      }
+
+      $('digestHash').textContent = `Report SHA-256: ${report.signature.reportDigest}  |  Spec SHA-256: ${report.signature.specSha256.slice(0, 24)}...`;
+    }
+
+    function renderFindings() {
+      const container = $('findingsList');
+      const all = state.report?.findings || [];
+      const filtered = all.filter((f) => {
+        if (state.activeFilter === 'all') return true;
+        if (state.activeFilter === 'CRITICAL') return f.severity === 'CRITICAL';
+        return f.sourceType === state.activeFilter;
+      });
+
+      if (!filtered.length) {
+        container.innerHTML = `<div style="padding:18px; color:var(--ink-muted); text-align:center;">No findings match the current filter.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered
+        .map((f) => `
+          <article class="finding-card severity-${escapeHtml(f.severity)}">
+            <div class="finding-head">
+              <div>
+                <div class="badge-row">
+                  <span class="pill ${f.severity === 'CRITICAL' ? 'pill-crimson' : 'pill-obsidian'}">${escapeHtml(f.severity)}</span>
+                  <span class="pill mono">${escapeHtml(f.id)}</span>
+                  <span class="pill">${escapeHtml(f.category)}</span>
+                  <span class="pill mono">${f.sourceType === 'diagram_vs_text' ? 'DIAGRAM VS TEXT (VL)' : 'CLAUSE VS CLAUSE'}</span>
+                </div>
+                <h3 class="finding-title">${escapeHtml(f.title)}</h3>
+              </div>
+              <span class="pill mono">${escapeHtml(f.verifierVerdict)} · ${Math.round(f.nemotronConfidence * 100)}% conf</span>
+            </div>
+
+            <div class="diff-grid">
+              <div class="diff-box">
+                <div class="diff-box-head">
+                  <span>MANDATE · ${escapeHtml(f.clauseA.id)}</span>
+                  <span>${escapeHtml(f.clauseA.title || '')}</span>
+                </div>
+                <p class="diff-excerpt">${escapeHtml(f.clauseA.excerpt)}</p>
+              </div>
+              <div class="diff-box conflict">
+                <div class="diff-box-head">
+                  <span>CONTRADICTION · ${escapeHtml(f.clauseB.id)}</span>
+                  <span>${escapeHtml(f.clauseB.title || '')}</span>
+                </div>
+                <p class="diff-excerpt">${escapeHtml(f.clauseB.excerpt)}</p>
+              </div>
+            </div>
+
+            <div class="finding-notes">
+              <div>
+                <div class="note-label">Stage 1 · NVIDIA Nemotron 3.5 Super VL Analysis</div>
+                <div>${escapeHtml(f.analysis)}</div>
+              </div>
+              <div>
+                <div class="note-label">Stage 2 · Open-Weight Cross-Verifier Check</div>
+                <div>${escapeHtml(f.verifierNote)}</div>
+              </div>
+            </div>
+
+            <div class="remediation-bar">
+              <strong>Recommended Remediation:</strong> ${escapeHtml(f.remediation)}
+            </div>
+          </article>
+        `)
+        .join('');
+    }
+
+    async function exportReport(format) {
+      if (!state.report) return;
+      const resp = await fetch('/api/export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ format, report: state.report }),
+      });
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = format === 'json' ? 'spectrace-audit-report.json' : 'spectrace-audit-report.md';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    $('btnRunAudit').addEventListener('click', runAudit);
+    $('btnExportMd').addEventListener('click', () => exportReport('md'));
+    $('btnExportJson').addEventListener('click', () => exportReport('json'));
+
+    $('btnTheme').addEventListener('click', () => {
+      const next = document.body.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.body.dataset.theme = next;
+      $('btnTheme').textContent = next === 'dark' ? 'Light Editorial' : 'Obsidian Dark';
+    });
+
+    $('btnCopyDigest').addEventListener('click', async () => {
+      if (!state.report?.signature?.reportDigest) return;
+      try {
+        await navigator.clipboard.writeText(state.report.signature.reportDigest);
+        $('btnCopyDigest').textContent = 'Copied SHA-256';
+        setTimeout(() => { $('btnCopyDigest').textContent = 'Copy Digest'; }, 1600);
+      } catch {}
+    });
+
+    $('filterRow').addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-filter]');
+      if (!btn) return;
+      state.activeFilter = btn.dataset.filter;
+      for (const el of $('filterRow').querySelectorAll('[data-filter]')) {
+        el.classList.toggle('active', el === btn);
+      }
+      renderFindings();
+    });
+
+    $('exhibitUpload').addEventListener('change', (ev) => {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        state.exhibitTitle = `Uploaded Exhibit — ${file.name}`;
+        state.exhibitDataUrl = reader.result;
+        state.exhibitAnnotations = [
+          `Custom raster image uploaded (${file.type}, ${Math.round(file.size / 1024)} KB) — ready for direct image_url call to nvidia/Nemotron-3.5-Super-VL in live mode.`,
+        ];
+        renderExhibit();
+      };
+      reader.readAsDataURL(file);
+    });
+
+    init().catch((err) => {
+      $('statusPill').textContent = `Startup error: ${err.message}`;
+    });
+  </script>
+</body>
+</html>
