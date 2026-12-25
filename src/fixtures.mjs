@@ -148,7 +148,7 @@ export const SPEC_PRESETS = [
     specText: `CLINICAL EHR INTEROPERABILITY SPECIFICATION & SLA (DOC-HL7-2026-04)
 
 Section 1.1 — Service Availability Commitment
-Provider guarantees 99.99% monthly uptime for all production Clinical Gateway endpoints, equating to no more than 4.38 minutes of total unavailability in any 30-day billing cycle.
+Provider guarantees 99.99% monthly uptime for all production Clinical Gateway endpoints, equating to no more than 4.32 minutes of total unavailability in any 30-day billing cycle.
 
 Section 1.4 — Scheduled Maintenance Exclusion
 Provider reserves a mandatory weekly maintenance window every Sunday from 00:00 UTC to 04:00 UTC (4 hours per week, or 16 hours per month) during which API traffic returns HTTP 503 and is excluded from SLA downtime calculations.

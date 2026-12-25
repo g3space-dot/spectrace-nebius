@@ -1,7 +1,31 @@
 /**
  * SpecTrace configuration, official Nebius Token Factory model catalog,
- * and strict direct-endpoint enforcement (blocks third-party routers).
+ * zero-dependency `.env` loader, and strict direct-endpoint enforcement (blocks third-party routers).
  */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_ENV_PATH = path.resolve(__dirname, '../.env');
+
+export function loadDotEnv(envPath = DEFAULT_ENV_PATH, targetEnv = process.env) {
+  if (!envPath || !fs.existsSync(envPath)) return targetEnv;
+  const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq <= 0) continue;
+    const key = trimmed.slice(0, eq).trim();
+    const val = trimmed.slice(eq + 1).trim().replace(/^(['"])(.*)\1$/, '$2');
+    if (key && !(key in targetEnv)) {
+      targetEnv[key] = val;
+    }
+  }
+  return targetEnv;
+}
 
 export const OFFICIAL_NEBIUS_HOSTS = new Set([
   'api.tokenfactory.nebius.com',
@@ -54,7 +78,7 @@ export const NEBIUS_MODEL_CATALOG = {
     inputUsdPer1M: 0.10,
     outputUsdPer1M: 0.30,
     cacheReadUsdPer1M: 0.02,
-    notes: 'Fast independent open-weight cross-verifier to score agreement and catch single-model hallucinations.',
+    notes: 'Fast text-based open-weight cross-verifier of Stage 1 multimodal findings to score agreement and catch single-model hallucinations.',
   },
   'meta-llama/Llama-3.3-70B-Instruct': {
     id: 'meta-llama/Llama-3.3-70B-Instruct',
@@ -113,7 +137,12 @@ export function estimateCostUsd(modelId, promptTokens = 0, completionTokens = 0)
   return Number((inputCost + outputCost).toFixed(6));
 }
 
-export function loadConfig(env = process.env) {
+export function loadConfig(env = process.env, options = {}) {
+  if (options.envFilePath) {
+    loadDotEnv(options.envFilePath, env);
+  } else if (env === process.env) {
+    loadDotEnv(DEFAULT_ENV_PATH, process.env);
+  }
   const rawMode = (env.NEBIUS_MODE || '').trim().toLowerCase();
   const hasApiKey = Boolean((env.NEBIUS_API_KEY || '').trim());
   const mode = rawMode === 'live' ? 'live' : rawMode === 'replay' ? 'replay' : (hasApiKey ? 'live' : 'replay');

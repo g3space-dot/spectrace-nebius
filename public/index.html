@@ -692,8 +692,8 @@
           <h1>Catch clause contradictions and diagram-vs-text compliance drift before sign-off.</h1>
           <p>
             SpecTrace runs a 3-stage verification pipeline directly on <strong>Nebius Token Factory</strong> (zero third-party routers):
-            <strong>NVIDIA Nemotron 3.5 Super VL</strong> audits text obligations alongside attached architecture diagrams, an independent
-            open-weight model cross-verifies every finding to expose hallucinations, and <strong>Tavily</strong> grounds citations against live regulations.
+            <strong>NVIDIA Nemotron 3.5 Super VL</strong> audits text obligations alongside attached architecture diagrams, a secondary
+            open-weight text model cross-verifies every Stage 1 finding against source clauses, and <strong>Tavily</strong> grounds citations against live regulations.
           </p>
         </div>
       </div>
@@ -705,14 +705,14 @@
           <div class="stage-desc">1M context + Vision-Language audit of spec text &amp; architecture exhibits</div>
         </div>
         <div class="stage-chip">
-          <div class="stage-label">Stage 2 · Adversarial Verifier</div>
+          <div class="stage-label">Stage 2 · Text-Based Cross-Verifier</div>
           <div class="stage-model" id="heroVerifierModel">Qwen/Qwen3-32B</div>
-          <div class="stage-desc">Independent cross-model verification &amp; agreement scoring on Nebius</div>
+          <div class="stage-desc">Text-based cross-verification of Stage 1 multimodal findings &amp; agreement scoring</div>
         </div>
         <div class="stage-chip">
           <div class="stage-label">Stage 3 · Regulatory Grounding</div>
           <div class="stage-model">Tavily Search + SHA-256 Digest</div>
-          <div class="stage-desc">Authoritative HIPAA / PCI-DSS / GDPR citations + signed audit diff</div>
+          <div class="stage-desc">Authoritative HIPAA / PCI-DSS / GDPR citations + canonical payload digest</div>
         </div>
       </div>
 
@@ -855,9 +855,9 @@
     <section class="digest-box">
       <div>
         <div style="font-size:11.5px; text-transform:uppercase; letter-spacing:0.06em; opacity:0.75; font-weight:600;">
-          Signed Audit Artifact Digest (SHA-256)
+          Canonical Report Payload Digest (SHA-256 Integrity Checksum)
         </div>
-        <div class="digest-hash" id="digestHash">Run an audit to generate a cryptographic SHA-256 report digest.</div>
+        <div class="digest-hash" id="digestHash">Run an audit to compute a SHA-256 canonical report payload digest (integrity checksum, not an external digital signature).</div>
       </div>
       <button id="btnCopyDigest" class="btn" style="background:var(--bg-canvas); color:var(--ink-primary);" type="button">Copy Digest</button>
     </section>
@@ -967,6 +967,32 @@
         .join('');
     }
 
+    async function rasterizeSvgDataUrlToPng(svgDataUrl) {
+      if (!svgDataUrl || !/^data:image\/svg\+xml/i.test(svgDataUrl)) return svgDataUrl;
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const width = img.naturalWidth || 880;
+            const height = img.naturalHeight || 340;
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return resolve(svgDataUrl);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, width, height);
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/png'));
+          } catch {
+            resolve(svgDataUrl);
+          }
+        };
+        img.onerror = () => resolve(svgDataUrl);
+        img.src = svgDataUrl;
+      });
+    }
+
     async function runAudit() {
       const btn = $('btnRunAudit');
       btn.disabled = true;
@@ -982,6 +1008,14 @@
         $('heroPrimaryModel').textContent = primaryModel;
         $('heroVerifierModel').textContent = verifierModel;
 
+        // In live mode, rasterize SVG preset exhibits to PNG via offscreen <canvas>
+        // so 1-click preset demos exercise genuine image_url multimodal vision on Nemotron 3.5 Super VL.
+        const isLiveMode = Boolean(state.health?.mode === 'live' && state.health?.liveKeyConfigured);
+        let exhibitPayloadUrl = state.exhibitDataUrl;
+        if (isLiveMode && exhibitPayloadUrl && /^data:image\/svg\+xml/i.test(exhibitPayloadUrl)) {
+          exhibitPayloadUrl = await rasterizeSvgDataUrlToPng(exhibitPayloadUrl);
+        }
+
         const resp = await fetch('/api/audit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -989,7 +1023,7 @@
             title: isEdited ? 'Custom Edited Technical Specification' : (activePreset?.title || 'Custom Specification'),
             specText: $('specTextarea').value,
             exhibitTitle: state.exhibitTitle,
-            exhibitDataUrl: state.exhibitDataUrl,
+            exhibitDataUrl: exhibitPayloadUrl,
             exhibitAnnotations: state.exhibitAnnotations,
             primaryModel,
             verifierModel,
@@ -1016,8 +1050,13 @@
       $('kpiRisk').textContent = `${report.summary.riskScore}/100`;
       $('kpiRiskSub').textContent = `${report.summary.criticalCount} Critical · ${report.summary.highCount} High · ${report.summary.mediumCount} Medium`;
 
-      $('kpiAgreement').textContent = `${report.summary.agreementRatePct}%`;
-      $('kpiAgreementSub').textContent = `${report.summary.agreedCount} Agree · ${report.summary.partialReviewCount} Partial · ${report.summary.disagreedCount} Split`;
+      const agreementDisplay = report.summary.agreementRatePct === null
+        ? 'N/A'
+        : `${report.summary.agreementRatePct}%`;
+      const verifiedCount = report.summary.verifiedCount ?? (report.summary.agreedCount + report.summary.partialReviewCount + report.summary.disagreedCount);
+      const unverifiedCount = report.summary.unverifiedCount ?? (report.summary.totalFindings - verifiedCount);
+      $('kpiAgreement').textContent = agreementDisplay;
+      $('kpiAgreementSub').textContent = `${verifiedCount}/${report.summary.totalFindings} verified · ${report.summary.agreedCount} Agree · ${report.summary.partialReviewCount} Partial · ${report.summary.disagreedCount} Disagree${unverifiedCount > 0 ? ` · ${unverifiedCount} Unverified` : ''}`;
 
       $('kpiDrifts').textContent = `${report.summary.diagramDriftCount}`;
       $('kpiDriftsSub').textContent = `Out of ${report.summary.totalFindings} total contradictions`;
@@ -1088,7 +1127,7 @@
                 </div>
                 <h3 class="finding-title">${escapeHtml(f.title)}</h3>
               </div>
-              <span class="pill mono">${escapeHtml(f.verifierVerdict)} · ${Math.round(f.nemotronConfidence * 100)}% conf</span>
+              <span class="pill mono ${f.verifierVerdict === 'UNVERIFIED' ? 'pill-crimson' : ''}">${escapeHtml(f.verifierVerdict)} · ${Math.round(f.nemotronConfidence * 100)}% conf</span>
             </div>
 
             <div class="diff-grid">
@@ -1114,7 +1153,7 @@
                 <div>${escapeHtml(f.analysis)}</div>
               </div>
               <div>
-                <div class="note-label">Stage 2 · Open-Weight Cross-Verifier Check</div>
+                <div class="note-label">Stage 2 · Text-Based Cross-Verifier Check</div>
                 <div>${escapeHtml(f.verifierNote)}</div>
               </div>
             </div>

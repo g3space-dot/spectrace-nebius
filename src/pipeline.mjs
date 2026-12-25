@@ -4,9 +4,9 @@
  * Stage 1: Direct Nebius Token Factory -> NVIDIA Nemotron 3.5 Super VL
  *          Multimodal obligation extraction + clause & diagram contradiction audit
  * Stage 2: Direct Nebius Token Factory -> Secondary Open-Weight Model (e.g. Qwen3-32B)
- *          Independent adversarial cross-verification & agreement scoring
+ *          Text-based cross-verifier of Stage 1 multimodal findings & agreement scoring
  * Stage 3: Direct Tavily Search API -> Authoritative regulatory citation grounding
- * Output : Cryptographically signed (SHA-256) audit diff + JSON & Markdown exports
+ * Output : SHA-256 canonical report payload digest (integrity checksum) + JSON & Markdown exports
  */
 
 import crypto from 'node:crypto';
@@ -37,8 +37,8 @@ Return STRICT JSON matching this schema:
   ]
 }`;
 
-const STAGE2_SYSTEM_PROMPT = `You are SpecTrace Stage 2, an independent open-weight cross-verifier running directly on Nebius Token Factory.
-Audit each candidate finding produced by Stage 1 against the raw specification text.
+const STAGE2_SYSTEM_PROMPT = `You are SpecTrace Stage 2, a text-based open-weight cross-verifier of Stage 1 multimodal findings running directly on Nebius Token Factory.
+Audit each candidate finding produced by Stage 1 against the raw specification text and attached exhibit notes.
 Reject hallucinations, verify math/dates/regions, and assign an independent verdict per finding.
 Return STRICT JSON matching this schema:
 {
@@ -46,11 +46,17 @@ Return STRICT JSON matching this schema:
     {
       "findingId": "ST-001",
       "verdict": "AGREE" | "PARTIAL_REVIEW" | "DISAGREE",
-      "verifierNote": "concise independent verification reasoning"
+      "verifierNote": "concise text-based cross-verification reasoning"
     }
   ]
 }`;
 
+const VALID_VERDICTS = new Set(['AGREE', 'PARTIAL_REVIEW', 'DISAGREE']);
+
+/**
+ * Computes a SHA-256 canonical report payload digest (content integrity checksum,
+ * not a cryptographic digital signature or external attestation).
+ */
 export function computeAuditSignature({ specText, exhibitTitle, primaryModel, verifierModel, findings, timestamp }) {
   const canonical = JSON.stringify({
     specSha256: crypto.createHash('sha256').update(String(specText || ''), 'utf8').digest('hex'),
@@ -69,6 +75,8 @@ export function computeAuditSignature({ specText, exhibitTitle, primaryModel, ve
 
   return {
     algorithm: 'SHA-256',
+    digestType: 'canonical_report_payload_sha256',
+    attestationNote: 'SHA-256 canonical report payload digest (content integrity checksum, not a cryptographic digital signature or external attestation).',
     specSha256: crypto.createHash('sha256').update(String(specText || ''), 'utf8').digest('hex'),
     reportDigest: crypto.createHash('sha256').update(canonical, 'utf8').digest('hex'),
     signedAt: timestamp,
@@ -79,10 +87,13 @@ export function computeAgreementSummary(findings) {
   if (!findings.length) {
     return {
       totalFindings: 0,
+      verifiedCount: 0,
+      unverifiedCount: 0,
+      verifiedCoveragePct: null,
       agreedCount: 0,
       partialReviewCount: 0,
       disagreedCount: 0,
-      agreementRatePct: 100,
+      agreementRatePct: null,
       criticalCount: 0,
       highCount: 0,
       mediumCount: 0,
@@ -94,16 +105,25 @@ export function computeAgreementSummary(findings) {
   const agreedCount = findings.filter((f) => f.verifierVerdict === 'AGREE').length;
   const partialReviewCount = findings.filter((f) => f.verifierVerdict === 'PARTIAL_REVIEW').length;
   const disagreedCount = findings.filter((f) => f.verifierVerdict === 'DISAGREE').length;
+  const verifiedCount = agreedCount + partialReviewCount + disagreedCount;
+  const unverifiedCount = findings.length - verifiedCount;
+  const verifiedCoveragePct = Math.round((verifiedCount / findings.length) * 100);
+  const agreementRatePct = verifiedCount > 0
+    ? Math.round(((agreedCount + partialReviewCount * 0.5) / verifiedCount) * 100)
+    : null;
+
   const criticalCount = findings.filter((f) => f.severity === 'CRITICAL').length;
   const highCount = findings.filter((f) => f.severity === 'HIGH').length;
   const mediumCount = findings.filter((f) => f.severity === 'MEDIUM').length;
   const diagramDriftCount = findings.filter((f) => f.sourceType === 'diagram_vs_text').length;
 
-  const agreementRatePct = Math.round(((agreedCount + partialReviewCount * 0.5) / findings.length) * 100);
   const riskScore = Math.min(100, criticalCount * 24 + highCount * 14 + mediumCount * 6);
 
   return {
     totalFindings: findings.length,
+    verifiedCount,
+    unverifiedCount,
+    verifiedCoveragePct,
     agreedCount,
     partialReviewCount,
     disagreedCount,
@@ -192,6 +212,8 @@ export async function runSpecTraceAudit(input, options = {}) {
     findings = stage1Findings.map((f, idx) => {
       const id = f.id || `ST-${String(idx + 1).padStart(3, '0')}`;
       const match = verMap.get(id);
+      const rawVerdict = String(match?.verdict || '').trim().toUpperCase();
+      const hasValidVerdict = VALID_VERDICTS.has(rawVerdict);
       return {
         id,
         severity: f.severity || 'HIGH',
@@ -204,8 +226,10 @@ export async function runSpecTraceAudit(input, options = {}) {
         remediation: f.remediation || '',
         regulatoryQuery: f.regulatoryQuery || `${f.category || 'compliance'} standard`,
         nemotronConfidence: Number(f.nemotronConfidence ?? 0.9),
-        verifierVerdict: match?.verdict || 'AGREE',
-        verifierNote: match?.verifierNote || 'Verified against source text.',
+        verifierVerdict: hasValidVerdict ? rawVerdict : 'UNVERIFIED',
+        verifierNote: hasValidVerdict
+          ? (String(match?.verifierNote || '').trim() || 'Stage 2 text-based cross-verification completed.')
+          : 'No verification verdict returned by Stage 2 cross-verifier.',
       };
     });
 
@@ -291,17 +315,24 @@ export async function runSpecTraceAudit(input, options = {}) {
 }
 
 export function renderMarkdownReport(report) {
+  const agreementDisplay = report.summary.agreementRatePct === null
+    ? 'N/A'
+    : `${report.summary.agreementRatePct}%`;
+  const coverageDisplay = report.summary.verifiedCoveragePct === null
+    ? 'N/A'
+    : `${report.summary.verifiedCoveragePct}%`;
+
   const lines = [];
   lines.push(`# SpecTrace Compliance & Contradiction Audit Report`);
   lines.push('');
   lines.push(`- **Document**: ${report.meta.title}`);
   lines.push(`- **Execution Mode**: \`${report.meta.modeBadge}\` (Direct Host: \`${report.meta.endpoint.host}\`, Third-Party Router: \`false\`)`);
   lines.push(`- **Stage 1 Primary Model**: \`${report.meta.models.primary}\` (Multimodal: ${report.meta.hasVisualExhibit ? 'Yes' : 'Text-Only'})`);
-  lines.push(`- **Stage 2 Cross-Verifier**: \`${report.meta.models.verifier}\``);
+  lines.push(`- **Stage 2 Text-Based Cross-Verifier**: \`${report.meta.models.verifier}\` (verifies Stage 1 multimodal findings against source text/exhibit notes)`);
   lines.push(`- **Stage 3 Grounding**: ${report.grounding.provider} (\`${report.grounding.mode}\`)`);
   lines.push(`- **Risk Score**: **${report.summary.riskScore}/100** | **Findings**: ${report.summary.totalFindings} (${report.summary.criticalCount} Critical, ${report.summary.highCount} High, ${report.summary.mediumCount} Medium)`);
-  lines.push(`- **Cross-Model Agreement**: **${report.summary.agreementRatePct}%** (${report.summary.agreedCount} Agree / ${report.summary.partialReviewCount} Partial Review / ${report.summary.disagreedCount} Disagree)`);
-  lines.push(`- **SHA-256 Report Digest**: \`${report.signature.reportDigest}\``);
+  lines.push(`- **Cross-Model Agreement**: **${agreementDisplay}** (${report.summary.verifiedCount}/${report.summary.totalFindings} verified · ${coverageDisplay} coverage; ${report.summary.agreedCount} Agree / ${report.summary.partialReviewCount} Partial Review / ${report.summary.disagreedCount} Disagree / ${report.summary.unverifiedCount} Unverified)`);
+  lines.push(`- **SHA-256 Report Digest** *(canonical report payload digest, not an external digital signature)*: \`${report.signature.reportDigest}\``);
   lines.push('');
 
   lines.push(`## Telemetry (Direct Nebius Token Factory)`);
@@ -346,6 +377,6 @@ export function renderMarkdownReport(report) {
   }
 
   lines.push(`---`);
-  lines.push(`*Signed at ${report.signature.signedAt} | Spec SHA-256: \`${report.signature.specSha256}\`*`);
+  lines.push(`*Canonical payload digest computed at ${report.signature.signedAt} | Spec SHA-256: \`${report.signature.specSha256}\`*`);
   return lines.join('\n');
 }

@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   validateDirectNebiusEndpoint,
   estimateCostUsd,
   loadConfig,
+  loadDotEnv,
 } from '../src/config.mjs';
 import {
   buildChatMessages,
@@ -13,7 +17,11 @@ import {
 import { TavilyGroundingClient } from '../src/tavily_client.mjs';
 import { SPEC_PRESETS, getPresetById } from '../src/fixtures.mjs';
 import { parseClauses } from '../src/replay_engine.mjs';
-import { runSpecTraceAudit, renderMarkdownReport } from '../src/pipeline.mjs';
+import {
+  computeAgreementSummary,
+  runSpecTraceAudit,
+  renderMarkdownReport,
+} from '../src/pipeline.mjs';
 import { createSpecTraceServer } from '../src/server.mjs';
 
 test('validateDirectNebiusEndpoint allows official Nebius Token Factory hosts and blocks third-party routers', () => {
@@ -218,4 +226,134 @@ test('HTTP server serves UI, health, presets, audit, and Markdown/JSON export en
 test('getPresetById returns null for unknown preset', () => {
   assert.equal(getPresetById('does-not-exist'), null);
   assert.ok(getPresetById('ai-vendor-dpa'));
+});
+
+test('Stage 2 missing or invalid verdicts map to UNVERIFIED (never AGREE) with accurate coverage and denominator', async () => {
+  let callIndex = 0;
+  const fakeNebiusClient = {
+    getEndpointInfo: () => ({
+      baseUrl: 'https://api.tokenfactory.nebius.com/v1',
+      host: 'api.tokenfactory.nebius.com',
+      directNebiusVerified: true,
+      thirdPartyRouter: false,
+    }),
+    async chatCompletion({ stage, model }) {
+      callIndex += 1;
+      if (callIndex === 1) {
+        return {
+          parsed: {
+            findings: [
+              { id: 'ST-001', severity: 'CRITICAL', title: 'Verified finding', clauseA: { id: '1.1', excerpt: 'A' }, clauseB: { id: '1.2', excerpt: 'B' } },
+              { id: 'ST-002', severity: 'HIGH', title: 'Missing verdict finding', clauseA: { id: '2.1', excerpt: 'C' }, clauseB: { id: '2.2', excerpt: 'D' } },
+              { id: 'ST-003', severity: 'MEDIUM', title: 'Invalid verdict finding', clauseA: { id: '3.1', excerpt: 'E' }, clauseB: { id: '3.2', excerpt: 'F' } },
+            ],
+          },
+          telemetry: { stage, model, latencyMs: 100, promptTokens: 500, completionTokens: 200, estimatedCostUsd: 0.00033 },
+        };
+      }
+      // Stage 2 omits ST-002 and returns an invalid verdict for ST-003
+      return {
+        parsed: {
+          verifications: [
+            { findingId: 'ST-001', verdict: 'AGREE', verifierNote: 'Confirmed from source clauses.' },
+            { findingId: 'ST-003', verdict: 'MAYBE_OK', verifierNote: 'Bogus status' },
+          ],
+        },
+        telemetry: { stage, model, latencyMs: 80, promptTokens: 400, completionTokens: 100, estimatedCostUsd: 0.00007 },
+      };
+    },
+  };
+
+  const report = await runSpecTraceAudit(
+    {
+      title: 'Missing Verdict Regression Spec',
+      specText: 'Section 1.1 — Uptime\n99.99% uptime.',
+      mode: 'live',
+      enableTavily: false,
+    },
+    {
+      config: loadConfig({ NEBIUS_MODE: 'live', NEBIUS_API_KEY: 'mock-live-key' }),
+      nebiusClient: fakeNebiusClient,
+    }
+  );
+
+  assert.equal(report.findings[0].verifierVerdict, 'AGREE');
+  assert.equal(report.findings[1].verifierVerdict, 'UNVERIFIED');
+  assert.equal(report.findings[1].verifierNote, 'No verification verdict returned by Stage 2 cross-verifier.');
+  assert.equal(report.findings[2].verifierVerdict, 'UNVERIFIED');
+  assert.equal(report.findings[2].verifierNote, 'No verification verdict returned by Stage 2 cross-verifier.');
+
+  assert.equal(report.summary.totalFindings, 3);
+  assert.equal(report.summary.verifiedCount, 1);
+  assert.equal(report.summary.unverifiedCount, 2);
+  assert.equal(report.summary.verifiedCoveragePct, 33);
+  assert.equal(report.summary.agreementRatePct, 100); // 1/1 verified agreed
+
+  const md = renderMarkdownReport(report);
+  assert.ok(md.includes('1/3 verified'));
+  assert.ok(md.includes('2 Unverified'));
+});
+
+test('computeAgreementSummary returns null agreementRatePct and verifiedCoveragePct on 0 findings (rendered as N/A)', async () => {
+  const emptySummary = computeAgreementSummary([]);
+  assert.equal(emptySummary.totalFindings, 0);
+  assert.equal(emptySummary.verifiedCount, 0);
+  assert.equal(emptySummary.unverifiedCount, 0);
+  assert.equal(emptySummary.verifiedCoveragePct, null);
+  assert.equal(emptySummary.agreementRatePct, null);
+
+  // Also test all-unverified findings -> agreementRatePct === null
+  const unverifiedOnly = computeAgreementSummary([
+    { severity: 'HIGH', sourceType: 'clause_vs_clause', verifierVerdict: 'UNVERIFIED' },
+  ]);
+  assert.equal(unverifiedOnly.verifiedCount, 0);
+  assert.equal(unverifiedOnly.unverifiedCount, 1);
+  assert.equal(unverifiedOnly.verifiedCoveragePct, 0);
+  assert.equal(unverifiedOnly.agreementRatePct, null);
+
+  // Full replay audit with clean non-contradictory spec renders N/A in Markdown
+  const cleanReport = await runSpecTraceAudit({
+    title: 'Clean Spec',
+    specText: 'Section 1.0 — Scope\nAll endpoints enforce TLS 1.3 and AES-256 encryption.',
+    mode: 'replay',
+    enableTavily: false,
+  });
+  assert.equal(cleanReport.summary.totalFindings, 0);
+  assert.equal(cleanReport.summary.agreementRatePct, null);
+  const md = renderMarkdownReport(cleanReport);
+  assert.ok(md.includes('**N/A**'));
+});
+
+test('loadDotEnv and loadConfig load .env values without clobbering existing process.env keys', () => {
+  const tmpEnvPath = path.join(os.tmpdir(), `spectrace-dotenv-test-${Date.now()}.env`);
+  fs.writeFileSync(
+    tmpEnvPath,
+    [
+      '# comment line',
+      'NEBIUS_MODE=live',
+      'NEBIUS_API_KEY="from-dotenv-key"',
+      'NEBIUS_VERIFIER_MODEL=meta-llama/Llama-3.3-70B-Instruct',
+      'PORT=4999',
+    ].join('\n'),
+    'utf8'
+  );
+
+  try {
+    const fakeEnv = {
+      NEBIUS_API_KEY: 'existing-shell-key',
+    };
+    const cfg = loadConfig(fakeEnv, { envFilePath: tmpEnvPath });
+    assert.equal(cfg.nebiusApiKey, 'existing-shell-key', 'Must not overwrite existing env key');
+    assert.equal(cfg.mode, 'live', 'Should load NEBIUS_MODE from .env');
+    assert.equal(cfg.verifierModel, 'meta-llama/Llama-3.3-70B-Instruct', 'Should load verifier model from .env');
+    assert.equal(cfg.port, 4999, 'Should load PORT from .env');
+
+    // Direct loadDotEnv helper check
+    const env2 = { PORT: '5001' };
+    loadDotEnv(tmpEnvPath, env2);
+    assert.equal(env2.PORT, '5001');
+    assert.equal(env2.NEBIUS_API_KEY, 'from-dotenv-key');
+  } finally {
+    if (fs.existsSync(tmpEnvPath)) fs.unlinkSync(tmpEnvPath);
+  }
 });
